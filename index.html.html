@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vocabulario</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&family=Playfair+Display:wght@700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f7f0e1;--card:#fffaf0;--ink:#14244a;--blue:#14244a;--red:#7a1f33;--on:#fffaf0}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a36;--card:#1a2849;--ink:#f7f0e1;--blue:#f7f0e1;--red:#d9778c;--on:#14244a}}
+body{margin:0 auto;max-width:460px;padding:max(20px,env(safe-area-inset-top)) 16px 30px;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif}
+h1{font:700 2.1rem "Playfair Display",Georgia,serif;color:var(--red);margin:0}
+button,input{font:inherit;box-sizing:border-box;width:100%;padding:14px;margin:6px 0;border-radius:18px;border:2px solid var(--blue);background:var(--card);color:var(--ink)}
+button.main{background:var(--red);border-color:var(--red);color:var(--on);font-weight:700}
+.card{background:var(--card);border:3px solid var(--red);border-radius:26px;padding:30px 20px;text-align:center;font:700 1.6rem "Playfair Display",Georgia,serif;margin:16px 0}
+</style></head><body><main id="app">Lädt …</main>
+<script>
+const L=[];
+function get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+let box=get("box",{}),score=get("score",{}),own=get("vocab",[]);
+const app=document.getElementById("app");
+const pairs=s=>s.split("|").map(p=>{const[de,es]=p.split("=");return{de,es}});
+const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const all=()=>[...L.flatMap(l=>pairs(l[1])),...own];
+function el(tag,text,fn,cls){const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;if(cls)e.className=cls;app.append(e);return e}
+function page(title){app.textContent="";el("h1",title);scrollTo(0,0)}
+function say(t,rate){const u=new SpeechSynthesisUtterance(t);u.lang="es-ES";u.rate=rate;speechSynthesis.cancel();speechSynthesis.speak(u)}
+function home(){
+  page("Vocabulario");
+  el("p",all().filter(w=>box[w.es]>0).length+" von "+all().length+" Wörtern geschafft (Ziel: 2000)");
+  const hard=all().filter(w=>box[w.es]===0);
+  if(hard.length)el("button","Wiederholen ("+hard.length+" schwierige)",()=>test(mix(hard).slice(0,10)),"main");
+  L.forEach((l,i)=>el("button",(i+1)+". "+l[0]+(score[l[0]]!=null?" ("+score[l[0]]+" %)":""),()=>lesson(l)));
+  el("button","Eigene Wörter ("+own.length+")",mine);
+}
+function lesson(l){
+  const words=pairs(l[1]),sent=pairs(l[2]);let i=0;
+  (function show(){
+    const isS=i>=words.length,w=isS?sent[i-words.length]:words[i];
+    page(l[0]);
+    el("p",isS?"Satz "+(i-9)+" von "+sent.length+": erst selbst auf Spanisch sagen":"Wort "+(i+1)+" von "+words.length);
+    const c=el("div",w.de,null,"card");
+    const reveal=()=>{c.textContent=w.es;say(w.es,.9)};
+    el("button","Aufdecken und anhören",reveal,"main");
+    el("button","Langsam anhören",()=>{c.textContent=w.es;say(w.es,.55)});
+    el("button","Weiter",()=>{++i<words.length+sent.length?show():test(words,l[0])});
+    el("button","Zur Übersicht",home);
+  })();
+}
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f¿?¡!.,]/g,"").trim();
+const bare=s=>norm(s).replace(/^(el|la) /,"");
+function test(words,name){
+  const q=mix(words);let i=0,right=0;
+  (function ask(){
+    if(i===q.length){
+      const p=Math.round(right/q.length*100);
+      if(name){score[name]=p;set("score",score)}
+      page("Ergebnis");el("div",p+" % richtig",null,"card");el("button","Zur Übersicht",home,"main");return;
+    }
+    const w=q[i];let done=false;page("Test "+(i+1)+"/"+q.length);el("div",w.de,null,"card");
+    function answer(a){
+      if(done)return;done=true;
+      const ok=bare(a)===bare(w.es);
+      if(ok)right++;
+      box[w.es]=ok?(box[w.es]||0)+1:0;set("box",box);
+      el("p",ok?"Richtig: "+w.es:"Leider nein. Richtig ist: "+w.es);
+      say(w.es,.9);el("button","Weiter",()=>{i++;ask()},"main");
+    }
+    if(box[w.es]>0){
+      const f=el("input","");f.placeholder="Auf Spanisch eintippen";f.autocapitalize="off";f.autocomplete="off";
+      el("button","Prüfen",()=>answer(f.value),"main");
+    }else{
+      const wrong=mix(all().filter(x=>x.es!==w.es)).slice(0,3);
+      mix([w,...wrong]).forEach(o=>el("button",o.es,()=>answer(o.es)));
+    }
+    el("button","Abbrechen",home);
+  })();
+}
+function mine(){
+  page("Eigene Wörter");
+  const de=el("input",""),es=el("input","");de.placeholder="Deutsch";es.placeholder="Spanisch";es.autocapitalize="off";
+  el("button","Wort speichern",()=>{if(de.value.trim()&&es.value.trim()){own.push({de:de.value.trim(),es:es.value.trim()});set("vocab",own);mine()}},"main");
+  if(own.length)el("button","Diese Wörter testen",()=>test(mix(own).slice(0,10)));
+  own.forEach(w=>el("p",w.de+" – "+w.es));
+  el("button","Zur Übersicht",home);
+}
+// Lädt lektionen1.js, lektionen2.js … bis eine Datei fehlt
+(function load(n){const s=document.createElement("script");s.src="lektionen"+n+".js";s.onload=()=>load(n+1);s.onerror=home;document.head.append(s)})(1);
+</script></body></html>
